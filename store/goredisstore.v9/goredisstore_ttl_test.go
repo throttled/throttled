@@ -20,9 +20,9 @@ func TestRedisStoreSetIfNotExistsWithTTL(t *testing.T) {
 		{time.Nanosecond, time.Second},
 		{999 * time.Millisecond, time.Second},
 		{time.Second, time.Second},
-		{1999 * time.Millisecond, time.Second},
+		{1999 * time.Millisecond, 2 * time.Second},
 		{2 * time.Second, 2 * time.Second},
-		{2999 * time.Millisecond, 2 * time.Second},
+		{2999 * time.Millisecond, 3 * time.Second},
 		{time.Duration(1<<63 - 1), 9223372036 * time.Second},
 	} {
 		t.Run(tt.ttl.String(), func(t *testing.T) {
