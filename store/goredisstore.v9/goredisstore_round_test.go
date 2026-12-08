@@ -61,7 +61,7 @@ func TestRedisStoreRoundsPartialSecondTTLUp(t *testing.T) {
 		t.Errorf("SET with a TTL of 1.5s: expected an expiry of 2 seconds, got %v (%v)", got, args[0])
 	}
 	// EVAL script 1 key old new <seconds>
-	if got := args[1][len(args[1])-1]; got != 2 {
+	if got := args[1][len(args[1])-1]; got != int64(2) {
 		t.Errorf("compare-and-swap with a TTL of 1.5s: expected an expiry of 2 seconds, got %v (%v)", got, args[1])
 	}
 }
