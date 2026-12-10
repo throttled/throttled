@@ -192,6 +192,11 @@ func (g *GCRARateLimiterCtx) RateLimitCtx(ctx context.Context, key string, quant
 		var tatVal int64
 		var updated bool
 
+		// Reset anything a previous attempt computed so a retry after a
+		// failed compare-and-swap doesn't return stale values.
+		rlc.RetryAfter = -1
+		ttl = 0
+
 		// tat refers to the theoretical arrival time that would be expected
 		// from equally spaced requests at exactly the rate limit.
 		tatVal, now, err = g.store.GetWithTime(ctx, key)
@@ -205,12 +210,10 @@ func (g *GCRARateLimiterCtx) RateLimitCtx(ctx context.Context, key string, quant
 			tat = time.Unix(0, tatVal)
 		}
 
-		origQuantity := quantity
-
 		// When called with quantity 0 we simulate a call with quantity=1 to calculate a RetryAfter.
 		// Keep that on a local so a failed compare-and-swap retries the peek, not a stored request.
 		calcQuantity := quantity
-		if origQuantity == 0 {
+		if quantity == 0 {
 			calcQuantity = 1
 		}
 
@@ -228,13 +231,13 @@ func (g *GCRARateLimiterCtx) RateLimitCtx(ctx context.Context, key string, quant
 				rlc.RetryAfter = -diff
 				ttl = tat.Sub(now)
 			}
-			if origQuantity != 0 {
+			if quantity != 0 {
 				limited = true
 				break
 			}
 		}
 
-		if origQuantity == 0 {
+		if quantity == 0 {
 			if now.After(tat) {
 				newTat = now
 			} else {

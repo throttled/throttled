@@ -368,6 +368,56 @@ func TestRateLimitPeekLostCreateDoesNotConsume(t *testing.T) {
 	}
 }
 
+func TestRateLimitPeekRetryResetsRetryAfter(t *testing.T) {
+	rq := throttled.RateQuota{MaxRate: throttled.PerSec(1), MaxBurst: 2}
+	mst, err := memstore.NewCtx(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &raceStore{store: mst, clock: time.Unix(0, 0)}
+	rl, err := throttled.NewGCRARateLimiterCtx(st, rq)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := context.Background()
+	for i := 0; i < 3; i++ {
+		limited, _, err := rl.RateLimitCtx(ctx, "foo", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if limited {
+			t.Fatalf("request %d should be allowed", i+1)
+		}
+	}
+
+	// The peek first sees the key over its limit, then the key expires
+	// before the peek can swap, so the retry sees no key at all.
+	expired := false
+	st.onGet = func() {
+		expired = true
+		fresh, err := memstore.NewCtx(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.store = fresh
+	}
+
+	limited, res, err := rl.RateLimitCtx(ctx, "foo", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !expired {
+		t.Fatal("peek did not observe the key expiring")
+	}
+	if limited {
+		t.Error("peek should not be limited")
+	}
+	if res.RetryAfter != -1 {
+		t.Errorf("peek after expiry returned stale RetryAfter %v; want -1", res.RetryAfter)
+	}
+}
+
 func BenchmarkRateLimit(b *testing.B) {
 	limit := 5
 	rq := throttled.RateQuota{MaxRate: throttled.PerSec(1000), MaxBurst: limit - 1}
