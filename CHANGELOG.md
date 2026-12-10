@@ -2,6 +2,7 @@
 
 ## Unreleased
 - [#119](https://github.com/throttled/throttled/pull/119) Don't consume a request when a peek loses a compare-and-swap race and retries
+- [#121](https://github.com/throttled/throttled/pull/121) Add `HTTPRateLimiterCtx.RateLimitWithUnixReset` to opt in to Unix epoch seconds in `X-RateLimit-Reset`.
 
 ## 2.15.1 - 2026-11-11
 - [#112](https://github.com/throttled/throttled/pull/112) Update `gopkg.in/yaml.v3` to 3.0.1
