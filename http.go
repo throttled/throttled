@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"time"
 )
 
 var (
@@ -48,8 +49,19 @@ type HTTPRateLimiterCtx struct {
 // unchanged.  Limited requests will be passed to the DeniedHandler.
 // X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset and
 // Retry-After headers will be written to the response based on the
-// values in the RateLimitResult.
+// values in the RateLimitResult. X-RateLimit-Reset is expressed as
+// the number of seconds until reset.
 func (t *HTTPRateLimiterCtx) RateLimit(h http.Handler) http.Handler {
+	return t.rateLimit(h, false)
+}
+
+// RateLimitWithUnixReset wraps h like RateLimit and writes X-RateLimit-Reset
+// as Unix epoch seconds. Future reset times are rounded up to a whole second.
+func (t *HTTPRateLimiterCtx) RateLimitWithUnixReset(h http.Handler) http.Handler {
+	return t.rateLimit(h, true)
+}
+
+func (t *HTTPRateLimiterCtx) rateLimit(h http.Handler, unixReset bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if t.RateLimiter == nil {
 			t.error(w, r, errors.New("You must set a RateLimiter on HTTPRateLimiter"))
@@ -68,7 +80,7 @@ func (t *HTTPRateLimiterCtx) RateLimit(h http.Handler) http.Handler {
 			return
 		}
 
-		setRateLimitHeaders(w, context)
+		setRateLimitHeaders(w, context, unixReset)
 
 		if !limited {
 			h.ServeHTTP(w, r)
@@ -90,7 +102,7 @@ func (t *HTTPRateLimiterCtx) error(w http.ResponseWriter, r *http.Request, err e
 	e(w, r, err)
 }
 
-func setRateLimitHeaders(w http.ResponseWriter, context RateLimitResult) {
+func setRateLimitHeaders(w http.ResponseWriter, context RateLimitResult, unixReset bool) {
 	if v := context.Limit; v >= 0 {
 		w.Header().Add("X-RateLimit-Limit", strconv.Itoa(v))
 	}
@@ -100,8 +112,16 @@ func setRateLimitHeaders(w http.ResponseWriter, context RateLimitResult) {
 	}
 
 	if v := context.ResetAfter; v >= 0 {
-		vi := int(math.Ceil(v.Seconds()))
-		w.Header().Add("X-RateLimit-Reset", strconv.Itoa(vi))
+		if unixReset {
+			reset := time.Now().Add(v)
+			seconds := reset.Unix()
+			if v > 0 && reset.Nanosecond() != 0 {
+				seconds++
+			}
+			w.Header().Add("X-RateLimit-Reset", strconv.FormatInt(seconds, 10))
+		} else {
+			w.Header().Add("X-RateLimit-Reset", strconv.Itoa(int(math.Ceil(v.Seconds()))))
+		}
 	}
 
 	if v := context.RetryAfter; v >= 0 {
