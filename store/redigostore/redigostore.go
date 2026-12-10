@@ -2,11 +2,12 @@
 package redigostore // import "github.com/throttled/throttled/v2/store/redigostore"
 
 import (
-	"github.com/throttled/throttled/v2"
 	"strings"
 	"time"
 
 	"github.com/gomodule/redigo/redis"
+	"github.com/throttled/throttled/v2"
+	"github.com/throttled/throttled/v2/store/internal/redisttl"
 )
 
 const (
@@ -43,7 +44,7 @@ type RedigoStore struct {
 // its connections. The keys will have the specified keyPrefix, which
 // may be an empty string, and the database index specified by db will
 // be selected to store the keys. Any updating operations will reset
-// the key TTL to the provided value rounded down to the nearest
+// the key TTL to the provided value rounded up to the nearest
 // second. Depends on Redis 2.6+ for EVAL support.
 func New(pool RedigoPool, keyPrefix string, db int) (*RedigoStore, error) {
 	return &RedigoStore{
@@ -117,14 +118,7 @@ func (r *RedigoStore) SetIfNotExistsWithTTL(key string, value int64, ttl time.Du
 
 	updated := v == 1
 
-	ttlSeconds := int(ttl.Seconds())
-
-	// An `EXPIRE 0` will delete the key immediately, so make sure that we set
-	// expiry for a minimum of one second out so that our results stay in the
-	// store.
-	if ttlSeconds < 1 {
-		ttlSeconds = 1
-	}
+	ttlSeconds := redisttl.Seconds(ttl)
 
 	if _, err := conn.Do("EXPIRE", key, ttlSeconds); err != nil {
 		return updated, err
@@ -146,14 +140,7 @@ func (r *RedigoStore) CompareAndSwapWithTTL(key string, old, new int64, ttl time
 	}
 	defer conn.Close()
 
-	ttlSeconds := int(ttl.Seconds())
-
-	// An `EXPIRE 0` will delete the key immediately, so make sure that we set
-	// expiry for a minimum of one second out so that our results stay in the
-	// store.
-	if ttlSeconds < 1 {
-		ttlSeconds = 1
-	}
+	ttlSeconds := redisttl.Seconds(ttl)
 
 	swapped, err := redis.Bool(conn.Do("EVAL", redisCASScript, 1, key, old, new, ttlSeconds))
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"github.com/throttled/throttled/v2/store/internal/redisttl"
 )
 
 const (
@@ -34,7 +35,7 @@ type GoRedisStore struct {
 // its connections. The keys will have the specified keyPrefix, which
 // may be an empty string, and the database index specified by db will
 // be selected to store the keys. Any updating operations will reset
-// the key TTL to the provided value rounded down to the nearest
+// the key TTL to the provided value rounded up to the nearest
 // second. Requires Redis 2.6.12+ for SET with expiration and NX support.
 func NewCtx(client redis.UniversalClient, keyPrefix string) (*GoRedisStore, error) {
 	return &GoRedisStore{
@@ -75,12 +76,7 @@ func (r *GoRedisStore) GetWithTime(ctx context.Context, key string) (int64, time
 func (r *GoRedisStore) SetIfNotExistsWithTTL(ctx context.Context, key string, value int64, ttl time.Duration) (bool, error) {
 	key = r.prefix + key
 
-	// Make sure the key expires at least one second after creation.
-	if ttl < 1*time.Second {
-		ttl = 1 * time.Second
-	}
-
-	return r.client.SetNX(ctx, key, value, ttl.Truncate(time.Second)).Result()
+	return r.client.SetNX(ctx, key, value, redisttl.Duration(ttl)).Result()
 }
 
 // CompareAndSwapWithTTL atomically compares the value at key to the
@@ -91,14 +87,7 @@ func (r *GoRedisStore) SetIfNotExistsWithTTL(ctx context.Context, key string, va
 func (r *GoRedisStore) CompareAndSwapWithTTL(ctx context.Context, key string, old, new int64, ttl time.Duration) (bool, error) {
 	key = r.prefix + key
 
-	ttlSeconds := int(ttl.Seconds())
-
-	// An `EXPIRE 0` will delete the key immediately, so make sure that we set
-	// expiry for a minimum of one second out so that our results stay in the
-	// store.
-	if ttlSeconds < 1 {
-		ttlSeconds = 1
-	}
+	ttlSeconds := redisttl.Seconds(ttl)
 
 	// result will be 0 or 1
 	result, err := r.client.Eval(ctx, redisCASScript, []string{key}, old, new, ttlSeconds).Result()
