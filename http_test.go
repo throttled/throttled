@@ -138,6 +138,44 @@ func TestHTTPRateLimiterWithUnixReset(t *testing.T) {
 	}
 }
 
+type fixedClockStore struct {
+	throttled.GCRAStoreCtx
+	now   time.Time
+	value int64
+}
+
+func (s *fixedClockStore) GetWithTime(context.Context, string) (int64, time.Time, error) {
+	return s.value, s.now, nil
+}
+
+func (s *fixedClockStore) SetIfNotExistsWithTTL(_ context.Context, _ string, value int64, _ time.Duration) (bool, error) {
+	s.value = value
+	return true, nil
+}
+
+func TestHTTPRateLimiterUnixResetUsesGCRAStoreTime(t *testing.T) {
+	store := &fixedClockStore{now: time.Unix(1700000000, 500_000_000), value: -1}
+	gcra, err := throttled.NewGCRARateLimiterCtx(store, throttled.RateQuota{MaxRate: throttled.PerSec(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	limiter := throttled.HTTPRateLimiterCtx{RateLimiter: gcra}
+	handler := limiter.RateLimitWithUnixReset(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	for _, status := range []int{http.StatusOK, http.StatusTooManyRequests} {
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+		if rr.Code != status {
+			t.Fatalf("status = %d, want %d", rr.Code, status)
+		}
+		if reset := rr.Header().Get("X-RateLimit-Reset"); reset != "1700000002" {
+			t.Errorf("status %d: X-RateLimit-Reset = %q, want 1700000002", status, reset)
+		}
+	}
+}
+
 func TestCustomHTTPRateLimiterHandlers(t *testing.T) {
 	limiter := throttled.HTTPRateLimiterCtx{
 		RateLimiter: &stubLimiter{},

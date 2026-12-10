@@ -181,6 +181,11 @@ func (g *GCRARateLimiterCtx) SetMaxCASAttemptsLimit(limit int) {
 // megabytes. If quantity is 0, no update is performed allowing you
 // to "peek" at the state of the RateLimiter for a given key.
 func (g *GCRARateLimiterCtx) RateLimitCtx(ctx context.Context, key string, quantity int) (bool, RateLimitResult, error) {
+	limited, result, _, err := g.rateLimitWithReset(ctx, key, quantity)
+	return limited, result, err
+}
+
+func (g *GCRARateLimiterCtx) rateLimitWithReset(ctx context.Context, key string, quantity int) (bool, RateLimitResult, time.Time, error) {
 	var tat, newTat, now time.Time
 	var ttl time.Duration
 	rlc := RateLimitResult{Limit: g.limit, RetryAfter: -1}
@@ -201,7 +206,7 @@ func (g *GCRARateLimiterCtx) RateLimitCtx(ctx context.Context, key string, quant
 		// from equally spaced requests at exactly the rate limit.
 		tatVal, now, err = g.store.GetWithTime(ctx, key)
 		if err != nil {
-			return false, rlc, err
+			return false, rlc, time.Time{}, err
 		}
 
 		if tatVal == -1 {
@@ -254,7 +259,7 @@ func (g *GCRARateLimiterCtx) RateLimitCtx(ctx context.Context, key string, quant
 		}
 
 		if err != nil {
-			return false, rlc, err
+			return false, rlc, time.Time{}, err
 		}
 		if updated {
 			break
@@ -262,7 +267,7 @@ func (g *GCRARateLimiterCtx) RateLimitCtx(ctx context.Context, key string, quant
 
 		i++
 		if i >= g.maxCASAttemptsLimit {
-			return false, rlc, fmt.Errorf(
+			return false, rlc, time.Time{}, fmt.Errorf(
 				"Failed to store updated rate limit data for key %s after %d attempts",
 				key, i,
 			)
@@ -275,5 +280,5 @@ func (g *GCRARateLimiterCtx) RateLimitCtx(ctx context.Context, key string, quant
 	}
 	rlc.ResetAfter = ttl
 
-	return limited, rlc, nil
+	return limited, rlc, now.Add(ttl), nil
 }

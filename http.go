@@ -57,6 +57,8 @@ func (t *HTTPRateLimiterCtx) RateLimit(h http.Handler) http.Handler {
 
 // RateLimitWithUnixReset wraps h like RateLimit and writes X-RateLimit-Reset
 // as Unix epoch seconds. Future reset times are rounded up to a whole second.
+// For a GCRARateLimiterCtx, the timestamp uses the store's clock. For other
+// limiters, it is calculated from ResetAfter when the limiter returns.
 func (t *HTTPRateLimiterCtx) RateLimitWithUnixReset(h http.Handler) http.Handler {
 	return t.rateLimit(h, true)
 }
@@ -73,14 +75,22 @@ func (t *HTTPRateLimiterCtx) rateLimit(h http.Handler, unixReset bool) http.Hand
 			k = t.VaryBy.Key(r)
 		}
 
-		limited, context, err := t.RateLimiter.RateLimitCtx(r.Context(), k, 1)
+		var limited bool
+		var result RateLimitResult
+		var resetAt time.Time
+		var err error
+		if limiter, ok := t.RateLimiter.(*GCRARateLimiterCtx); unixReset && ok {
+			limited, result, resetAt, err = limiter.rateLimitWithReset(r.Context(), k, 1)
+		} else {
+			limited, result, err = t.RateLimiter.RateLimitCtx(r.Context(), k, 1)
+		}
 
 		if err != nil {
 			t.error(w, r, err)
 			return
 		}
 
-		setRateLimitHeaders(w, context, unixReset)
+		setRateLimitHeaders(w, result, unixReset, resetAt)
 
 		if !limited {
 			h.ServeHTTP(w, r)
@@ -102,7 +112,7 @@ func (t *HTTPRateLimiterCtx) error(w http.ResponseWriter, r *http.Request, err e
 	e(w, r, err)
 }
 
-func setRateLimitHeaders(w http.ResponseWriter, context RateLimitResult, unixReset bool) {
+func setRateLimitHeaders(w http.ResponseWriter, context RateLimitResult, unixReset bool, resetAt time.Time) {
 	if v := context.Limit; v >= 0 {
 		w.Header().Add("X-RateLimit-Limit", strconv.Itoa(v))
 	}
@@ -113,9 +123,11 @@ func setRateLimitHeaders(w http.ResponseWriter, context RateLimitResult, unixRes
 
 	if v := context.ResetAfter; v >= 0 {
 		if unixReset {
-			reset := time.Now().Add(v)
-			seconds := reset.Unix()
-			if v > 0 && reset.Nanosecond() != 0 {
+			if resetAt.IsZero() {
+				resetAt = time.Now().Add(v)
+			}
+			seconds := resetAt.Unix()
+			if v > 0 && resetAt.Nanosecond() != 0 {
 				seconds++
 			}
 			w.Header().Add("X-RateLimit-Reset", strconv.FormatInt(seconds, 10))
