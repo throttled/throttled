@@ -2,7 +2,9 @@
 
 ## Unreleased
 - [#119](https://github.com/throttled/throttled/pull/119) Don't consume a request when a peek loses a compare-and-swap race and retries
+- [#120](https://github.com/throttled/throttled/pull/120) Round Redis store TTLs up to whole seconds so a key can't expire before the arrival time it stores and let through extra requests
 - [#121](https://github.com/throttled/throttled/pull/121) Add `HTTPRateLimiterCtx.RateLimitWithUnixReset` to opt in to Unix epoch seconds in `X-RateLimit-Reset`.
+- [#122](https://github.com/throttled/throttled/pull/122) Make key creation and expiry atomic in the go-redis v6, go-redis v8 and Redigo stores, preserving existing keys' TTLs (requires Redis 2.6.12+)
 
 ## 2.15.1 - 2026-11-11
 - [#112](https://github.com/throttled/throttled/pull/112) Update `gopkg.in/yaml.v3` to 3.0.1
