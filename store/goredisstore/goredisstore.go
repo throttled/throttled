@@ -36,7 +36,7 @@ type GoRedisStore struct {
 // may be an empty string, and the database index specified by db will
 // be selected to store the keys. Any updating operations will reset
 // the key TTL to the provided value rounded up to the nearest
-// second. Depends on Redis 2.6+ for EVAL support.
+// second. Requires Redis 2.6.12+ for SET with expiration and NX support.
 func New(client redis.UniversalClient, keyPrefix string) (*GoRedisStore, error) {
 	return &GoRedisStore{
 		client: client,
@@ -78,18 +78,11 @@ func (r *GoRedisStore) GetWithTime(key string) (int64, time.Time, error) {
 
 // SetIfNotExistsWithTTL sets the value of key only if it is not
 // already set in the store it returns whether a new value was set.
-// If a new value was set, the ttl in the key is also set, though this
-// operation is not performed atomically.
+// If a new value is set, its TTL is set atomically.
 func (r *GoRedisStore) SetIfNotExistsWithTTL(key string, value int64, ttl time.Duration) (bool, error) {
 	key = r.prefix + key
 
-	updated, err := r.client.SetNX(key, value, 0).Result()
-	if err != nil {
-		return false, err
-	}
-
-	err = r.client.Expire(key, redisttl.Duration(ttl)).Err()
-	return updated, err
+	return r.client.SetNX(key, value, redisttl.Duration(ttl)).Result()
 }
 
 // CompareAndSwapWithTTL atomically compares the value at key to the

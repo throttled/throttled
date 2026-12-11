@@ -45,7 +45,7 @@ type RedigoStore struct {
 // may be an empty string, and the database index specified by db will
 // be selected to store the keys. Any updating operations will reset
 // the key TTL to the provided value rounded up to the nearest
-// second. Depends on Redis 2.6+ for EVAL support.
+// second. Requires Redis 2.6.12+ for SET with expiration and NX support.
 func New(pool RedigoPool, keyPrefix string, db int) (*RedigoStore, error) {
 	return &RedigoStore{
 		pool:   pool,
@@ -100,8 +100,7 @@ func (r *RedigoStore) GetWithTime(key string) (int64, time.Time, error) {
 
 // SetIfNotExistsWithTTL sets the value of key only if it is not
 // already set in the store it returns whether a new value was set.
-// If a new value was set, the ttl in the key is also set, though this
-// operation is not performed atomically.
+// If a new value is set, its TTL is set atomically.
 func (r *RedigoStore) SetIfNotExistsWithTTL(key string, value int64, ttl time.Duration) (bool, error) {
 	key = r.prefix + key
 
@@ -111,20 +110,13 @@ func (r *RedigoStore) SetIfNotExistsWithTTL(key string, value int64, ttl time.Du
 	}
 	defer conn.Close()
 
-	v, err := redis.Int64(conn.Do("SETNX", key, value))
+	// SET ... NX replies nil when the key already exists.
+	v, err := conn.Do("SET", key, value, "EX", redisttl.Seconds(ttl), "NX")
 	if err != nil {
 		return false, err
 	}
 
-	updated := v == 1
-
-	ttlSeconds := redisttl.Seconds(ttl)
-
-	if _, err := conn.Do("EXPIRE", key, ttlSeconds); err != nil {
-		return updated, err
-	}
-
-	return updated, nil
+	return v != nil, nil
 }
 
 // CompareAndSwapWithTTL atomically compares the value at key to the
