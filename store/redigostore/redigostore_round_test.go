@@ -64,6 +64,11 @@ func TestRedisStoreRoundsPartialSecondTTLUp(t *testing.T) {
 
 	for _, cmd := range conn.cmds {
 		switch cmd[0] {
+		case "SET":
+			// SET key value EX <seconds> NX
+			if len(cmd) != 6 || cmd[4] != int64(2) {
+				t.Errorf("SET with a TTL of 1.5s: expected an expiry of 2 seconds, got %v", cmd)
+			}
 		case "EXPIRE", "EVAL":
 			if got := cmd[len(cmd)-1]; got != int64(2) {
 				t.Errorf("%s with a TTL of 1.5s: expected an expiry of 2 seconds, got %v (%v)", cmd[0], got, cmd)
