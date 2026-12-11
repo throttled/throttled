@@ -89,6 +89,10 @@ func main() {
 }
 ```
 
+Use `httpRateLimiter.RateLimitWithUnixReset(handler)` to send `X-RateLimit-Reset`
+as Unix epoch seconds. `RateLimit` sends the number of seconds until reset.
+Both methods send `Retry-After` as a delay in seconds.
+
 ### Upgrading to `context.Context` aware version of `throttled`
 
 To upgrade to the new `context.Context` aware version of `throttled`, update
