@@ -121,8 +121,13 @@ func (t *HTTPRateLimiter) RateLimit(h http.Handler) http.Handler {
 	l := HTTPRateLimiterCtx{
 		DeniedHandler: t.DeniedHandler,
 		Error:         t.Error,
-		RateLimiter:   WrapRateLimiterWithContext(t.RateLimiter),
 		VaryBy:        t.VaryBy,
+	}
+	// Wrap only a set RateLimiter: a wrapped nil is not nil, so
+	// HTTPRateLimiterCtx would call it and panic instead of reporting
+	// the error.
+	if t.RateLimiter != nil {
+		l.RateLimiter = WrapRateLimiterWithContext(t.RateLimiter)
 	}
 	return l.RateLimit(h)
 }
