@@ -73,14 +73,7 @@ func TestDeprecatedHTTPRateLimiterUnset(t *testing.T) {
 	}))
 
 	rr := httptest.NewRecorder()
-	func() {
-		defer func() {
-			if p := recover(); p != nil {
-				t.Fatalf("ServeHTTP panicked: %v", p)
-			}
-		}()
-		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
-	}()
+	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
 
 	if gotErr == nil {
 		t.Fatal("Error handler was not called")
