@@ -234,6 +234,10 @@ func (g *GCRARateLimiterCtx) rateLimitWithReset(ctx context.Context, key string,
 		if diff := now.Sub(allowAt); diff < 0 {
 			if increment <= g.delayVariationTolerance {
 				rlc.RetryAfter = -diff
+			}
+			// A request larger than the maximum is never allowed, but
+			// the result still reports the key's current state.
+			if tat.After(now) {
 				ttl = tat.Sub(now)
 			}
 			if quantity != 0 {
