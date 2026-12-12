@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 2.16.0 - 2026-12-12
 - [#119](https://github.com/throttled/throttled/pull/119) Don't consume a request when a peek loses a compare-and-swap race and retries
 - [#120](https://github.com/throttled/throttled/pull/120) Round Redis store TTLs up to whole seconds so a key can't expire before the arrival time it stores and let through extra requests
 - [#121](https://github.com/throttled/throttled/pull/121) Add `HTTPRateLimiterCtx.RateLimitWithUnixReset` to opt in to Unix epoch seconds in `X-RateLimit-Reset`.
