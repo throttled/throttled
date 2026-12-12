@@ -57,3 +57,35 @@ func TestDeprecatedUsage(t *testing.T) {
 		}
 	}
 }
+
+// An unset RateLimiter must reach the Error handler, as it does for
+// HTTPRateLimiterCtx, instead of panicking on the wrapped nil limiter.
+func TestDeprecatedHTTPRateLimiterUnset(t *testing.T) {
+	var gotErr error
+	limiter := throttled.HTTPRateLimiter{
+		Error: func(w http.ResponseWriter, r *http.Request, err error) {
+			gotErr = err
+			w.WriteHeader(http.StatusInternalServerError)
+		},
+	}
+	handler := limiter.RateLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("handler called without a RateLimiter")
+	}))
+
+	rr := httptest.NewRecorder()
+	func() {
+		defer func() {
+			if p := recover(); p != nil {
+				t.Fatalf("ServeHTTP panicked: %v", p)
+			}
+		}()
+		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
+	}()
+
+	if gotErr == nil {
+		t.Fatal("Error handler was not called")
+	}
+	if rr.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, want %d", rr.Code, http.StatusInternalServerError)
+	}
+}
