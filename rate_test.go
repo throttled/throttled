@@ -95,8 +95,10 @@ func TestRateLimit(t *testing.T) {
 		13: {start.Add(9500 * time.Millisecond), 2, 2, 3 * time.Second, -1, false},
 		// Large requests cannot exceed limits
 		14: {start.Add(9500 * time.Millisecond), 5, 2, 3 * time.Second, 3 * time.Second, true},
+		// A request larger than the maximum reports the current state
+		15: {start.Add(9500 * time.Millisecond), 6, 2, 3 * time.Second, -1, true},
 		// Requesting value larger than the maximum after some values have been added to store and state was reset by timeout
-		15: {start.Add(15000 * time.Millisecond), 6, 5, 0, -1, true},
+		16: {start.Add(15000 * time.Millisecond), 6, 5, 0, -1, true},
 	}
 
 	mst, err := memstore.NewCtx(0)
