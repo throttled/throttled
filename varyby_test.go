@@ -37,26 +37,32 @@ func TestVaryBy(t *testing.T) {
 			"1.2.3.4\n",
 		},
 		4: {
+			// The last colon isn't the start of a port here.
+			&throttled.VaryBy{RemoteAddr: true},
+			&http.Request{RemoteAddr: "2001:db8::1"},
+			"2001:db8::1\n",
+		},
+		5: {
 			&throttled.VaryBy{Method: true, Path: true},
 			&http.Request{Method: "POST", URL: u},
 			"post\n/test/path\n",
 		},
-		5: {
+		6: {
 			&throttled.VaryBy{Headers: []string{"Content-length"}},
 			&http.Request{Header: http.Header{"Content-Type": []string{"text/plain"}, "Content-Length": []string{"123"}}},
 			"123\n",
 		},
-		6: {
+		7: {
 			&throttled.VaryBy{Separator: ",", Method: true, Headers: []string{"Content-length"}, Params: []string{"q", "user"}},
 			&http.Request{Method: "GET", Header: http.Header{"Content-Type": []string{"text/plain"}, "Content-Length": []string{"123"}}, Form: url.Values{"q": []string{"s"}, "pwd": []string{"secret"}, "user": []string{"test"}}},
 			"get,123,s,test,",
 		},
-		7: {
+		8: {
 			&throttled.VaryBy{Cookies: []string{"ssn"}},
 			&http.Request{Header: http.Header{"Cookie": []string{ck.String()}}},
 			"test\n",
 		},
-		8: {
+		9: {
 			&throttled.VaryBy{Cookies: []string{"ssn"}, RemoteAddr: true, Custom: func(r *http.Request) string {
 				return "blah"
 			}},
