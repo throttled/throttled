@@ -61,6 +61,8 @@ func (vb *VaryBy) Key(r *http.Request) string {
 		// in a bare IPv6 address, it's part of the IP.
 		ip := r.RemoteAddr
 		if _, _, err := net.SplitHostPort(ip); err == nil {
+			// SplitHostPort strips IPv6 brackets. Slice the original address
+			// to preserve the brackets in existing rate limit keys.
 			ip = ip[:strings.LastIndex(ip, ":")]
 		}
 
