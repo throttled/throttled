@@ -2,6 +2,7 @@
 
 ## Unreleased
 - [#125](https://github.com/throttled/throttled/pull/125) Report an unset `RateLimiter` on the deprecated `HTTPRateLimiter` through the `Error` handler instead of panicking
+- [#126](https://github.com/throttled/throttled/pull/126) Keep the whole address in `VaryBy.RemoteAddr` keys for a bare IPv6 address, so clients don't share a limit
 
 ## 2.16.0 - 2026-12-12
 - [#119](https://github.com/throttled/throttled/pull/119) Don't consume a request when a peek loses a compare-and-swap race and retries
