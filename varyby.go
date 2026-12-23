@@ -2,6 +2,7 @@ package throttled
 
 import (
 	"bytes"
+	"net"
 	"net/http"
 	"strings"
 )
@@ -56,13 +57,11 @@ func (vb *VaryBy) Key(r *http.Request) string {
 		// RemoteAddr usually looks something like `IP:port`. For example,
 		// `[::]:1234`. However, it seems to occasionally degenerately appear
 		// as just IP (or other), so be conservative with how we extract it.
-		index := strings.LastIndex(r.RemoteAddr, ":")
-
-		var ip string
-		if index == -1 {
-			ip = r.RemoteAddr
-		} else {
-			ip = r.RemoteAddr[:index]
+		// The last colon only separates a port if the whole address parses:
+		// in a bare IPv6 address, it's part of the IP.
+		ip := r.RemoteAddr
+		if _, _, err := net.SplitHostPort(ip); err == nil {
+			ip = ip[:strings.LastIndex(ip, ":")]
 		}
 
 		buf.WriteString(strings.ToLower(ip) + sep)
