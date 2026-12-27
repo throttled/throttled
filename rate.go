@@ -180,6 +180,11 @@ func (g *GCRARateLimiterCtx) SetMaxCASAttemptsLimit(limit int) {
 // quantity could rate limit based on the size of a file upload in
 // megabytes. If quantity is 0, no update is performed allowing you
 // to "peek" at the state of the RateLimiter for a given key.
+//
+// A quantity larger than the maximum of MaxBurst + 1 is always limited
+// and doesn't update the underlying storage. The result still reports
+// the key's current state, with a RetryAfter of -1 because retrying the
+// same quantity can never succeed.
 func (g *GCRARateLimiterCtx) RateLimitCtx(ctx context.Context, key string, quantity int) (bool, RateLimitResult, error) {
 	limited, result, _, err := g.rateLimitWithReset(ctx, key, quantity)
 	return limited, result, err
@@ -215,6 +220,19 @@ func (g *GCRARateLimiterCtx) rateLimitWithReset(ctx context.Context, key string,
 			tat = time.Unix(0, tatVal)
 		}
 
+		// A quantity larger than the maximum is never permitted, but
+		// the result still reports the key's current state. Handling
+		// it here also keeps the increment calculation below from
+		// overflowing for very large quantities, which would wrap
+		// around and let the request through.
+		if quantity > g.limit {
+			if tat.After(now) {
+				ttl = tat.Sub(now)
+			}
+			limited = true
+			break
+		}
+
 		// When called with quantity 0 we simulate a call with quantity=1 to calculate a RetryAfter.
 		// Keep that on a local so a failed compare-and-swap retries the peek, not a stored request.
 		calcQuantity := quantity
@@ -232,11 +250,7 @@ func (g *GCRARateLimiterCtx) rateLimitWithReset(ctx context.Context, key string,
 		// Block the request if the next permitted time is in the future
 		allowAt := newTat.Add(-(g.delayVariationTolerance))
 		if diff := now.Sub(allowAt); diff < 0 {
-			if increment <= g.delayVariationTolerance {
-				rlc.RetryAfter = -diff
-			}
-			// A request larger than the maximum is never allowed, but
-			// the result still reports the key's current state.
+			rlc.RetryAfter = -diff
 			if tat.After(now) {
 				ttl = tat.Sub(now)
 			}
