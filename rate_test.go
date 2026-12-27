@@ -422,7 +422,7 @@ func TestRateLimitPeekRetryResetsRetryAfter(t *testing.T) {
 }
 
 func TestRateLimitOversizedQuantity(t *testing.T) {
-	rq := throttled.RateQuota{MaxRate: throttled.PerSec(1), MaxBurst: 0}
+	rq := throttled.RateQuota{MaxRate: throttled.PerSec(1), MaxBurst: 1}
 	mst, err := memstore.NewCtx(0)
 	if err != nil {
 		t.Fatal(err)
@@ -437,28 +437,41 @@ func TestRateLimitOversizedQuantity(t *testing.T) {
 	// A quantity larger than the maximum is never permitted, however
 	// large: the increment calculation must not overflow and wrap
 	// around to a value that slips under the limit.
-	limited, res, err := rl.RateLimitCtx(ctx, "foo", math.MaxInt)
-	if err != nil {
-		t.Fatal(err)
+	checkOversized := func(wantRemaining int, wantResetAfter time.Duration) {
+		t.Helper()
+		limited, res, err := rl.RateLimitCtx(ctx, "foo", math.MaxInt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !limited {
+			t.Error("quantity larger than the maximum should be limited")
+		}
+		want := throttled.RateLimitResult{
+			Limit: 2, Remaining: wantRemaining, ResetAfter: wantResetAfter, RetryAfter: -1,
+		}
+		if res != want {
+			t.Errorf("oversized quantity reported %+v; want %+v", res, want)
+		}
 	}
-	if !limited {
-		t.Error("quantity larger than the maximum should be limited")
-	}
-	if res.Remaining != 1 || res.ResetAfter != 0 || res.RetryAfter != -1 {
-		t.Errorf("oversized quantity reported %+v; want Remaining 1, ResetAfter 0, RetryAfter -1", res)
-	}
-
-	// The call above must not have consumed or refunded allowance: the
-	// first ordinary request is allowed and the second is limited.
-	for i, wantLimited := range []bool{false, true} {
+	checkOrdinary := func(wantLimited bool) {
+		t.Helper()
 		limited, _, err := rl.RateLimitCtx(ctx, "foo", 1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if limited != wantLimited {
-			t.Errorf("request %d limited = %v; want %v", i+1, limited, wantLimited)
+			t.Errorf("ordinary request limited = %v; want %v", limited, wantLimited)
 		}
 	}
+
+	// Oversized requests report the state of an unused and a partly used
+	// key without consuming or refunding allowance, so exactly two
+	// ordinary requests are allowed.
+	checkOversized(2, 0)
+	checkOrdinary(false)
+	checkOversized(1, time.Second)
+	checkOrdinary(false)
+	checkOrdinary(true)
 }
 
 func BenchmarkRateLimit(b *testing.B) {
