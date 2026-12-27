@@ -174,7 +174,12 @@ func (g *GCRARateLimiterCtx) RateLimit(key string, quantity int) (bool, RateLimi
 }
 
 // WrapStoreWithContext can be used to use GCRAStore in a place where a GCRAStoreCtx is required.
+// It returns nil for a nil store, so that NewGCRARateLimiterCtx can
+// report the invalid configuration instead of panicking on first use.
 func WrapStoreWithContext(store GCRAStore) GCRAStoreCtx {
+	if store == nil {
+		return nil
+	}
 	return gcraStoreCtxAdapter{
 		gcraStore: store,
 	}
