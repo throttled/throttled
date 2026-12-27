@@ -191,6 +191,11 @@ func (g *GCRARateLimiterCtx) rateLimitWithReset(ctx context.Context, key string,
 	rlc := RateLimitResult{Limit: g.limit, RetryAfter: -1}
 	limited := false
 
+	if quantity < 0 {
+		return false, rlc, time.Time{}, fmt.Errorf(
+			"invalid quantity %d; quantity must be greater than or equal to zero", quantity)
+	}
+
 	i := 0
 	for {
 		var err error
@@ -215,6 +220,19 @@ func (g *GCRARateLimiterCtx) rateLimitWithReset(ctx context.Context, key string,
 			tat = time.Unix(0, tatVal)
 		}
 
+		// A quantity larger than the maximum is never permitted, but
+		// the result still reports the key's current state. Handling
+		// it here also keeps the increment calculation below from
+		// overflowing for very large quantities, which would wrap
+		// around and let the request through.
+		if quantity > g.limit {
+			if tat.After(now) {
+				ttl = tat.Sub(now)
+			}
+			limited = true
+			break
+		}
+
 		// When called with quantity 0 we simulate a call with quantity=1 to calculate a RetryAfter.
 		// Keep that on a local so a failed compare-and-swap retries the peek, not a stored request.
 		calcQuantity := quantity
@@ -232,11 +250,7 @@ func (g *GCRARateLimiterCtx) rateLimitWithReset(ctx context.Context, key string,
 		// Block the request if the next permitted time is in the future
 		allowAt := newTat.Add(-(g.delayVariationTolerance))
 		if diff := now.Sub(allowAt); diff < 0 {
-			if increment <= g.delayVariationTolerance {
-				rlc.RetryAfter = -diff
-			}
-			// A request larger than the maximum is never allowed, but
-			// the result still reports the key's current state.
+			rlc.RetryAfter = -diff
 			if tat.After(now) {
 				ttl = tat.Sub(now)
 			}
