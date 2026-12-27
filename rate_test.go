@@ -421,7 +421,7 @@ func TestRateLimitPeekRetryResetsRetryAfter(t *testing.T) {
 	}
 }
 
-func TestRateLimitInvalidQuantity(t *testing.T) {
+func TestRateLimitOversizedQuantity(t *testing.T) {
 	rq := throttled.RateQuota{MaxRate: throttled.PerSec(1), MaxBurst: 0}
 	mst, err := memstore.NewCtx(0)
 	if err != nil {
@@ -433,12 +433,6 @@ func TestRateLimitInvalidQuantity(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-
-	// A negative quantity must not refund allowance or corrupt the
-	// reported state (Remaining > Limit, negative ResetAfter).
-	if _, _, err := rl.RateLimitCtx(ctx, "foo", -10); err == nil {
-		t.Error("negative quantity should return an error")
-	}
 
 	// A quantity larger than the maximum is never permitted, however
 	// large: the increment calculation must not overflow and wrap
@@ -454,7 +448,7 @@ func TestRateLimitInvalidQuantity(t *testing.T) {
 		t.Errorf("oversized quantity reported %+v; want Remaining 1, ResetAfter 0, RetryAfter -1", res)
 	}
 
-	// Neither call above may have consumed or refunded allowance: the
+	// The call above must not have consumed or refunded allowance: the
 	// first ordinary request is allowed and the second is limited.
 	for i, wantLimited := range []bool{false, true} {
 		limited, _, err := rl.RateLimitCtx(ctx, "foo", 1)

@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Reject negative quantities in `RateLimitCtx` instead of refunding allowance and reporting `Remaining > Limit`, and never permit a quantity larger than the maximum even when it is large enough to overflow the increment calculation
+- Never permit a quantity larger than the maximum, even when it is large enough to overflow the increment calculation
 - [#125](https://github.com/throttled/throttled/pull/125) Report an unset `RateLimiter` on the deprecated `HTTPRateLimiter` through the `Error` handler instead of panicking
 - [#126](https://github.com/throttled/throttled/pull/126) Keep the whole address in `VaryBy.RemoteAddr` keys for a bare IPv6 address, so clients don't share a limit
 

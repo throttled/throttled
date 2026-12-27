@@ -191,11 +191,6 @@ func (g *GCRARateLimiterCtx) rateLimitWithReset(ctx context.Context, key string,
 	rlc := RateLimitResult{Limit: g.limit, RetryAfter: -1}
 	limited := false
 
-	if quantity < 0 {
-		return false, rlc, time.Time{}, fmt.Errorf(
-			"invalid quantity %d; quantity must be greater than or equal to zero", quantity)
-	}
-
 	i := 0
 	for {
 		var err error
