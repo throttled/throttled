@@ -52,10 +52,17 @@ func (t *Throttler) Throttle(h http.Handler) http.Handler {
 }
 
 // RateLimit creates a Throttler that conforms to the given
-// rate limits
+// rate limits. It panics if q is the zero Rate, such as PerSec(0), or
+// if store is nil.
 //
 // Deprecated: Use Rate and RateLimiter instead.
 func RateLimit(q Quota, vary *VaryBy, store GCRAStore) *Throttler {
+	// The defaults below would turn a zero Rate into one request per
+	// second, which could be far more permissive than intended.
+	if r, ok := q.(Rate); ok && r == (Rate{}) {
+		panic("invalid Rate; must be greater than zero")
+	}
+
 	count, period := q.Quota()
 
 	if count < 1 {
@@ -66,7 +73,7 @@ func RateLimit(q Quota, vary *VaryBy, store GCRAStore) *Throttler {
 	}
 
 	rate := Rate{period: period / time.Duration(count)}
-	limiter, err := NewGCRARateLimiterCtx(WrapStoreWithContext(store), RateQuota{rate, count - 1})
+	limiter, err := NewGCRARateLimiter(store, RateQuota{rate, count - 1})
 
 	// This panic in unavoidable because the original interface does
 	// not support returning an error.
@@ -146,6 +153,12 @@ type GCRAStore interface {
 // Deprecated: Use NewGCRARateLimiterCtx instead. If the used store does
 // not implement GCRAStoreCtx, wrap it with WrapStoreWithContext().
 func NewGCRARateLimiter(st GCRAStore, quota RateQuota) (*GCRARateLimiterCtx, error) {
+	// Wrap only a set store: a wrapped nil is not nil, so
+	// NewGCRARateLimiterCtx would accept it and the first request would
+	// panic.
+	if st == nil {
+		return NewGCRARateLimiterCtx(nil, quota)
+	}
 	return NewGCRARateLimiterCtx(WrapStoreWithContext(st), quota)
 }
 
@@ -174,12 +187,7 @@ func (g *GCRARateLimiterCtx) RateLimit(key string, quantity int) (bool, RateLimi
 }
 
 // WrapStoreWithContext can be used to use GCRAStore in a place where a GCRAStoreCtx is required.
-// It returns nil for a nil store, so that NewGCRARateLimiterCtx can
-// report the invalid configuration instead of panicking on first use.
 func WrapStoreWithContext(store GCRAStore) GCRAStoreCtx {
-	if store == nil {
-		return nil
-	}
 	return gcraStoreCtxAdapter{
 		gcraStore: store,
 	}

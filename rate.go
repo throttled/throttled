@@ -102,11 +102,11 @@ type RateQuota struct {
 	MaxBurst int
 }
 
-// per returns a Rate of n requests per duration d. A non-positive n
-// returns the zero Rate, which NewGCRARateLimiterCtx rejects, rather
-// than panicking with an integer divide by zero.
+// per returns a Rate of n requests per duration d. A zero n returns the
+// zero Rate, which NewGCRARateLimiterCtx rejects, rather than panicking
+// with an integer divide by zero.
 func per(n int, d time.Duration) Rate {
-	if n <= 0 {
+	if n == 0 {
 		return Rate{}
 	}
 	return Rate{d / time.Duration(n), n}

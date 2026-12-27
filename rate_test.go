@@ -498,7 +498,7 @@ func TestNewGCRARateLimiterCtxInvalidConfig(t *testing.T) {
 	st, err := memstore.NewCtx(0)
 	assert.NoError(t, err)
 
-	// A non-positive rate must be reported by the constructor, which
+	// A zero or negative rate must be reported by the constructor, which
 	// already validates the quota, instead of panicking with an integer
 	// divide by zero while building the Rate.
 	for _, rate := range []throttled.Rate{
