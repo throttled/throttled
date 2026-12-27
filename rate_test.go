@@ -493,3 +493,33 @@ func BenchmarkRateLimit(b *testing.B) {
 	}
 	_ = err
 }
+
+func TestNewGCRARateLimiterCtxInvalidConfig(t *testing.T) {
+	st, err := memstore.NewCtx(0)
+	assert.NoError(t, err)
+
+	// A zero or negative rate must be reported by the constructor, which
+	// already validates the quota, instead of panicking with an integer
+	// divide by zero while building the Rate.
+	for _, rate := range []throttled.Rate{
+		throttled.PerSec(0),
+		throttled.PerMin(0),
+		throttled.PerHour(0),
+		throttled.PerDay(0),
+		throttled.PerDuration(0, time.Second),
+		throttled.PerSec(-1),
+	} {
+		_, err := throttled.NewGCRARateLimiterCtx(st, throttled.RateQuota{MaxRate: rate})
+		assert.Error(t, err)
+	}
+
+	// A nil store must be reported by the constructor instead of
+	// panicking on the first RateLimitCtx call.
+	_, err = throttled.NewGCRARateLimiterCtx(nil, throttled.RateQuota{MaxRate: throttled.PerSec(1)})
+	assert.Error(t, err)
+
+	// The deprecated constructor must report a nil store too, rather
+	// than wrapping it in a non-nil adapter that panics on first use.
+	_, err = throttled.NewGCRARateLimiter(nil, throttled.RateQuota{MaxRate: throttled.PerSec(1)})
+	assert.Error(t, err)
+}

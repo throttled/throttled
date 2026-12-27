@@ -102,20 +102,30 @@ type RateQuota struct {
 	MaxBurst int
 }
 
+// per returns a Rate of n requests per duration d. A zero n returns the
+// zero Rate, which NewGCRARateLimiterCtx rejects, rather than panicking
+// with an integer divide by zero.
+func per(n int, d time.Duration) Rate {
+	if n == 0 {
+		return Rate{}
+	}
+	return Rate{d / time.Duration(n), n}
+}
+
 // PerSec represents a number of requests per second.
-func PerSec(n int) Rate { return Rate{time.Second / time.Duration(n), n} }
+func PerSec(n int) Rate { return per(n, time.Second) }
 
 // PerMin represents a number of requests per minute.
-func PerMin(n int) Rate { return Rate{time.Minute / time.Duration(n), n} }
+func PerMin(n int) Rate { return per(n, time.Minute) }
 
 // PerHour represents a number of requests per hour.
-func PerHour(n int) Rate { return Rate{time.Hour / time.Duration(n), n} }
+func PerHour(n int) Rate { return per(n, time.Hour) }
 
 // PerDay represents a number of requests per day.
-func PerDay(n int) Rate { return Rate{24 * time.Hour / time.Duration(n), n} }
+func PerDay(n int) Rate { return per(n, 24*time.Hour) }
 
 // PerDuration represents a number of requests per provided duration.
-func PerDuration(n int, d time.Duration) Rate { return Rate{d / time.Duration(n), n} }
+func PerDuration(n int, d time.Duration) Rate { return per(n, d) }
 
 // GCRARateLimiterCtx is a RateLimiter that uses the generic cell-rate
 // algorithm. The algorithm has been slightly modified from its usual
@@ -148,6 +158,9 @@ type GCRARateLimiterCtx struct {
 // followed by one request per second indefinitely whereas PerSec(1)
 // only permits one request per second with no tolerance for bursts.
 func NewGCRARateLimiterCtx(st GCRAStoreCtx, quota RateQuota) (*GCRARateLimiterCtx, error) {
+	if st == nil {
+		return nil, fmt.Errorf("invalid store; store must not be nil")
+	}
 	if quota.MaxBurst < 0 {
 		return nil, fmt.Errorf("invalid RateQuota %#v; MaxBurst must be greater than zero", quota)
 	}

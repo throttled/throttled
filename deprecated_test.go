@@ -82,3 +82,42 @@ func TestDeprecatedHTTPRateLimiterUnset(t *testing.T) {
 		t.Errorf("status = %d, want %d", rr.Code, http.StatusInternalServerError)
 	}
 }
+
+// RateLimit can't return an error, so invalid configuration must panic
+// during setup instead of falling back to a default rate or panicking on
+// the first request.
+func TestDeprecatedRateLimitInvalidConfig(t *testing.T) {
+	cases := []struct {
+		name  string
+		quota throttled.Quota
+		store throttled.GCRAStore
+	}{
+		{"zero rate", throttled.PerHour(0), store.NewMemStore(0)},
+		{"nil store", throttled.PerHour(1), nil},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("RateLimit did not panic")
+				}
+			}()
+			throttled.RateLimit(c.quota, nil, c.store)
+		})
+	}
+}
+
+// A negative count has always been treated as a count of one over the
+// same period. In particular, the period must not fall back to a second.
+func TestDeprecatedRateLimitNegativeCount(t *testing.T) {
+	limiter := throttled.RateLimit(throttled.PerHour(-1), nil, store.NewMemStore(0))
+	handler := limiter.Throttle(http.NotFoundHandler())
+
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
+
+	if have, want := rr.Header().Get("X-Ratelimit-Reset"), "3600"; have != want {
+		t.Errorf("X-Ratelimit-Reset = %q, want %q", have, want)
+	}
+}
