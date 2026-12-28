@@ -513,6 +513,14 @@ func TestNewGCRARateLimiterCtxInvalidConfig(t *testing.T) {
 		assert.Error(t, err)
 	}
 
+	// A negative burst must be reported, and the message must not rule out
+	// zero, which is valid.
+	_, err = throttled.NewGCRARateLimiterCtx(st, throttled.RateQuota{MaxRate: throttled.PerSec(1), MaxBurst: -1})
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "MaxBurst must be greater than or equal to zero")
+	_, err = throttled.NewGCRARateLimiterCtx(st, throttled.RateQuota{MaxRate: throttled.PerSec(1), MaxBurst: 0})
+	assert.NoError(t, err)
+
 	// A nil store must be reported by the constructor instead of
 	// panicking on the first RateLimitCtx call.
 	_, err = throttled.NewGCRARateLimiterCtx(nil, throttled.RateQuota{MaxRate: throttled.PerSec(1)})

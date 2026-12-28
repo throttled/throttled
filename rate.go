@@ -162,7 +162,7 @@ func NewGCRARateLimiterCtx(st GCRAStoreCtx, quota RateQuota) (*GCRARateLimiterCt
 		return nil, fmt.Errorf("invalid store; store must not be nil")
 	}
 	if quota.MaxBurst < 0 {
-		return nil, fmt.Errorf("invalid RateQuota %#v; MaxBurst must be greater than zero", quota)
+		return nil, fmt.Errorf("invalid RateQuota %#v; MaxBurst must be greater than or equal to zero", quota)
 	}
 	if quota.MaxRate.period <= 0 {
 		return nil, fmt.Errorf("invalid RateQuota %#v; MaxRate must be greater than zero", quota)
