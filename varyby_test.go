@@ -62,6 +62,13 @@ func TestVaryBy(t *testing.T) {
 			&http.Request{Header: http.Header{"Cookie": []string{ck.String()}}},
 			"test\n",
 		},
+		10: {
+			// Header values are case-sensitive (e.g. API keys): values that
+			// differ only in case must not share a rate limit key.
+			&throttled.VaryBy{Headers: []string{"X-Api-Key"}},
+			&http.Request{Header: http.Header{"X-Api-Key": []string{"AbC123"}}},
+			"AbC123\n",
+		},
 		9: {
 			&throttled.VaryBy{Cookies: []string{"ssn"}, RemoteAddr: true, Custom: func(r *http.Request) string {
 				return "blah"

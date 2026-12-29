@@ -72,7 +72,10 @@ func (vb *VaryBy) Key(r *http.Request) string {
 		buf.WriteString(strings.ToLower(r.Method) + sep)
 	}
 	for _, h := range vb.Headers {
-		buf.WriteString(strings.ToLower(r.Header.Get(h)) + sep)
+		// Header values are case-sensitive, unlike the method and the
+		// host part of RemoteAddr above: lowercasing them would merge
+		// distinct values (e.g. API keys) into one rate limit key.
+		buf.WriteString(r.Header.Get(h) + sep)
 	}
 	if vb.Path {
 		buf.WriteString(r.URL.Path + sep)
