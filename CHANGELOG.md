@@ -5,6 +5,7 @@
 - [#126](https://github.com/throttled/throttled/pull/126) Keep the whole address in `VaryBy.RemoteAddr` keys for a bare IPv6 address, so clients don't share a limit
 - [#127](https://github.com/throttled/throttled/pull/127) Never permit a quantity larger than the maximum, even when it is large enough to overflow the increment calculation
 - [#128](https://github.com/throttled/throttled/pull/128) Return an error from `NewGCRARateLimiterCtx` and `NewGCRARateLimiter` for a zero rate such as `PerSec(0)` or a nil store instead of panicking. The deprecated `RateLimit` panics during setup for either one, including for a literal `Rate{}`, which it previously treated as one request per second
+- [#130](https://github.com/throttled/throttled/pull/130) Say that `MaxBurst` must be greater than or equal to zero, not greater than zero, in the error for a negative value
 
 ## 2.16.0 - 2026-12-12
 - [#119](https://github.com/throttled/throttled/pull/119) Don't consume a request when a peek loses a compare-and-swap race and retries
